@@ -30,10 +30,45 @@ const loginSchema = Joi.object({
 });
 
 // TODO: implement login function
-export async function login(req, res, next) {
- 
-}
 
+export async function login(req, res, next) {
+  try {
+    // Validate the request body
+    const { value, error } = loginSchema.validate(req.body);
+    if (error) return res.status(400).json({ message: error.message });
+
+    // Check if user exists
+    const existing = await User.findOne({ email: value.email });
+    if (!existing)
+      return res
+        .status(409)
+        .json({ message: 'This email is not found. Please sign up and join our family!' });
+
+    // Compare passwords
+ const isMatch = await bcrypt.compare(value.password, existing.passwordHash);
+    if (!isMatch) return res.status(401).json({ message: 'Wrong password' });
+
+    // Generate JWT token (optional)
+    const token = jwt.sign(
+      { id: existing._id, email: existing.email },
+      process.env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    // Send response
+    res.status(200).json({
+      message: 'Login successful!',
+      user: {
+        id: existing._id,
+        name: existing.name,
+        email: existing.email,
+      },
+      token,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
 export async function me(req, res) {
   const user = await User.findById(req.user.id).lean();
   res.json({ user: user && publicUser(user) });
